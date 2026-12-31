@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hanan &amp; Zeeshan Money Tracker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f5f5f4;--card:#fff;--ink:#1c1917;--mut:#6b625c;--line:#ddd8d4;--in:#15803d;--out:#b91c1c}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131211;--card:#1f1d1c;--ink:#f5f5f4;--mut:#a8a29e;--line:#383431;--in:#4ade80;--out:#f87171}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131211;--card:#1f1d1c;--ink:#f5f5f4;--mut:#a8a29e;--line:#383431;--in:#4ade80;--out:#f87171}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:1.3rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input,select,button{font:inherit;width:100%;min-width:0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.full{grid-column:1/-1}
+button.main{background:var(--ink);color:var(--card);font-weight:600}
+small{color:var(--mut)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.row button{width:auto;padding:6px 10px;font-size:.8rem}
+.in{color:var(--in)}.out{color:var(--out)}
+</style></head><body><main>
+<h1>Money Tracker</h1>
+<div id="status" role="status">Loading…</div>
+<form class="card two" id="login" hidden><input id="pin" type="password" placeholder="Password" aria-label="Password" required><button class="main">Open</button></form>
+<div class="two" id="totals"></div>
+<div class="card" style="overflow-x:auto"><table id="sum" style="width:100%;border-collapse:collapse;text-align:right;font-size:.85rem"></table></div>
+<form class="card two" id="f">
+<select id="type" aria-label="Type"><option>Received</option><option>Sent</option><option>Saving</option><option>From savings</option></select>
+<select id="who" aria-label="Person"><option>Hanan</option><option>Zeeshan</option></select>
+<select id="method" aria-label="Method"><option>Cash</option><option>Bank</option></select>
+<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Amount (PKR)" aria-label="Amount" required>
+<input id="party" class="full" placeholder="From / to whom" aria-label="From or to whom">
+<input id="note" placeholder="Note" aria-label="Note">
+<input id="date" type="date" aria-label="Date" required>
+<button class="main full" id="save" disabled>Save</button>
+</form>
+<select id="filter" aria-label="Show"><option value="">Everyone</option><option>Hanan</option><option>Zeeshan</option></select>
+<div class="card" id="spent"></div>
+<div id="list"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>'Rs '+n.toLocaleString('en-PK',{maximumFractionDigits:2});
+const el=(t,text,c)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(c)e.className=c;return e};
+let items=[],col;
+const d=new Date();$('date').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function render(){
+  $('totals').replaceChildren(...['Hanan','Zeeshan'].map(p=>{
+    const box=el('div',null,'card');box.append(el('b',p));
+    let all=0;
+    for(const m of ['Cash','Bank']){
+      const s=items.filter(x=>x.who===p&&x.method===m).reduce((a,x)=>a+(x.type==='Sent'?-x.amount:x.type==='Received'?x.amount:0),0);
+      all+=s;box.append(el('div',m+': '+fmt(s)));
+    }
+    const sum=k=>items.filter(x=>x.who===p&&x.type===k).reduce((a,x)=>a+x.amount,0);
+    box.append(el('div','Total: '+fmt(all)),el('small','In '+fmt(sum('Received'))+' · Out '+fmt(sum('Sent'))));
+    return box;
+  }));
+  const tot=(p,k)=>items.filter(x=>(!p||x.who===p)&&x.type===k).reduce((a,x)=>a+x.amount,0);
+  const tr=(cells,t)=>{const r=el('tr');r.append(...cells.map((c,i)=>{const e=el(t,c);e.style.padding='6px 4px';if(!i)e.style.textAlign='left';return e}));return r};
+  $('sum').replaceChildren(tr(['Name','Received','Sent','Savings','Free'],'th'),...[['Hanan','Hanan'],['Zeeshan','Zeeshan'],['','Total']].map(([p,n])=>tr([n,fmt(tot(p,'Received')),fmt(tot(p,'Sent')),fmt(tot(p,'Saving')-tot(p,'From savings')),fmt(tot(p,'Received')-tot(p,'Sent')-tot(p,'Saving')+tot(p,'From savings'))],p?'td':'th')));
+  const shown=items.filter(x=>!$('filter').value||x.who===$('filter').value).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+  const out=shown.filter(x=>x.type==='Sent'&&!['hanan','zeeshan'].includes(x.party.trim().toLowerCase()));
+  const add=a=>a.reduce((t,x)=>t+x.amount,0);
+  const now=new Date(),month=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,7);
+  const by=new Map();
+  for(const x of out){const n=x.party.trim()||'No name',k=n.toLowerCase(),g=by.get(k)||{n,t:0};g.t+=x.amount;by.set(k,g)}
+  $('spent').replaceChildren(el('b','Sent to others (spent)'),el('div','This month: '+fmt(add(out.filter(x=>x.date.startsWith(month))))),el('div','All time: '+fmt(add(out))),...[...by.values()].sort((a,b)=>b.t-a.t).map(g=>{const r=el('div',null,'row');r.append(el('span',g.n),el('span',fmt(g.t),'out'));return r}));
+  $('list').replaceChildren(...shown.map(x=>{
+    const r=el('div',null,'row'),l=el('div');
+    l.append(el('div',x.who+' · '+x.method+(x.party?' · '+x.party:'')),el('small',x.date+(x.note?' · '+x.note:'')));
+    const right=el('div');
+    const del=el('button','Delete');
+    del.onclick=async()=>{
+      if(del.textContent==='Delete'){del.textContent='Tap again';return}
+      try{await col.doc(x.id).delete()}catch(e){$('status').textContent='Could not delete.'}
+    };
+    right.append(el('div',(x.type==='Sent'?'− ':x.type==='Received'?'+ ':x.type+': ')+fmt(x.amount),x.type==='Sent'?'out':x.type==='Received'?'in':''),del);
+    r.append(l,right);return r;
+  }));
+}
+$('filter').onchange=render;
+$('f').onsubmit=async e=>{
+  e.preventDefault();$('save').disabled=true;
+  const v=Object.fromEntries(['type','who','method','party','note','date'].map(k=>[k,$(k).value]));
+  v.amount=Number($('amount').value);v.at=Date.now();
+  try{
+    await col.doc('t'+v.at+Math.random().toString(36).slice(2,7)).set(v);
+    $('amount').value=$('party').value=$('note').value='';$('status').textContent='Saved.';
+  }catch(err){$('status').textContent='Not saved. Check internet and your access.'}
+  $('save').disabled=false;
+};
+let pin='';
+try{pin=localStorage.getItem('pin')||''}catch(e){}
+const call=(fn,...args)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](pin,...args));
+async function load(){
+  try{
+    items=await call('getAll');
+    try{localStorage.setItem('pin',pin)}catch(e){}
+    $('login').hidden=true;$('save').disabled=false;$('status').textContent='';render();
+  }catch(e){$('status').textContent='Could not load. Check your password and internet.';$('login').hidden=false}
+}
+col={doc:id=>({
+  set:async v=>{await call('addRow',id,v);await load()},
+  delete:async()=>{await call('deleteRow',id);await load()}
+})};
+$('login').onsubmit=e=>{e.preventDefault();pin=$('pin').value;load()};
+if(pin)load();else{$('login').hidden=false;$('status').textContent=''}
+setInterval(()=>{if(pin&&$('login').hidden&&!document.hidden)load()},20000);
+render();
+</script>
+</body></html>
